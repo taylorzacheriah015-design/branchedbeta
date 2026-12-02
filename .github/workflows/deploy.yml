@@ -1,0 +1,59 @@
+
+name: Deploy Branched Website
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Find and extract website ZIP
+        run: |
+          mkdir _site extracted
+          ZIP=$(find . -maxdepth 1 -iname '*.zip' -print -quit)
+          if [ -z "$ZIP" ]; then
+            echo "No website ZIP found"
+            exit 1
+          fi
+          unzip -q "$ZIP" -d extracted
+          if [ -f extracted/index.html ]; then
+            cp -a extracted/. _site/
+          else
+            SITE=$(find extracted -name index.html -print -quit)
+            if [ -z "$SITE" ]; then
+              echo "index.html not found"
+              exit 1
+            fi
+            cp -a "$(dirname "$SITE")/." _site/
+          fi
+          touch _site/.nojekyll
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload website
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy website
+        id: deployment
+        uses: actions/deploy-pages@v4
